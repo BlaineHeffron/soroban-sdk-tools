@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/BlaineHeffron/soroban-sdk-tools/compare/soroban-sdk-tools-v0.1.4...soroban-sdk-tools-v0.1.5) - 2026-12-07
+
+### Other
+
+- update Cargo.toml dependencies
+
 ## [0.1.4](https://github.com/BlaineHeffron/soroban-sdk-tools/compare/soroban-sdk-tools-v0.1.3...soroban-sdk-tools-v0.1.4) - 2026-09-28
 
 ### Other
