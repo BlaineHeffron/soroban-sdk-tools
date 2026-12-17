@@ -332,10 +332,9 @@ pub const SPEC_SHAKING_MARKER_LEN: usize = 14;
 
 /// Build the spec shaking marker for a spec entry's XDR bytes, at compile time.
 ///
-/// soroban-sdk 28 requires every type that appears in a contract function
-/// signature to implement `SpecShakingMarker`, and `stellar contract build`
-/// strips any `contractspecv0` entry that has no matching marker in the WASM
-/// data section. The marker layout is the six-byte magic `"SpEcV1"` followed
+/// `stellar contract build` keeps an error enum's `contractspecv0` entry if a
+/// function refers to it, or if the WASM data section has a matching marker,
+/// which is how errors used only in panics are kept. The marker layout is the six-byte magic `"SpEcV1"` followed
 /// by the first eight bytes of the SHA-256 of the entry's XDR, matching
 /// `soroban_spec::shaking::generate_marker_for_xdr`.
 ///

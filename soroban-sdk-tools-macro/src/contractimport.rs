@@ -8,24 +8,73 @@
 
 use darling::FromMeta;
 use proc_macro::TokenStream;
-use proc_macro2::Span;
+use proc_macro2::{Literal, Span};
 use quote::{format_ident, quote};
 use sha2::{Digest, Sha256};
-use soroban_spec::read::from_wasm;
-use soroban_spec_rust::types::generate_type_ident;
+use soroban_spec::{read::from_wasm, reduce::reduce};
 use std::fs;
 use stellar_xdr::{ScSpecEntry, ScSpecTypeDef};
-use syn::Error;
+use syn::{Error, Ident};
 
 use crate::util::abs_from_rel_to_manifest;
 
 /// Generate a Rust type identifier for a spec type.
 ///
-/// `generate_type_ident` became fallible in soroban-spec-rust 27, returning an
-/// error only for invalid UTF-8 or non-identifier type names. Spec types here
-/// come from a compiled WASM, so generation cannot fail for a valid contract.
+/// Mirrors `generate_type_ident` in soroban-spec-rust, which is private since
+/// version 30, so these types match the ones in the generated client.
 fn type_ident(type_def: &ScSpecTypeDef) -> proc_macro2::TokenStream {
-    generate_type_ident(type_def).expect("contractimport: invalid type in contract spec")
+    match type_def {
+        ScSpecTypeDef::Val => quote! { soroban_sdk::Val },
+        ScSpecTypeDef::U64 => quote! { u64 },
+        ScSpecTypeDef::I64 => quote! { i64 },
+        ScSpecTypeDef::U32 => quote! { u32 },
+        ScSpecTypeDef::I32 => quote! { i32 },
+        ScSpecTypeDef::U128 => quote! { u128 },
+        ScSpecTypeDef::I128 => quote! { i128 },
+        ScSpecTypeDef::Bool => quote! { bool },
+        ScSpecTypeDef::Symbol => quote! { soroban_sdk::Symbol },
+        ScSpecTypeDef::Error => quote! { soroban_sdk::Error },
+        ScSpecTypeDef::Bytes => quote! { soroban_sdk::Bytes },
+        ScSpecTypeDef::Address => quote! { soroban_sdk::Address },
+        ScSpecTypeDef::MuxedAddress => quote! { soroban_sdk::MuxedAddress },
+        ScSpecTypeDef::String => quote! { soroban_sdk::String },
+        ScSpecTypeDef::Option(o) => {
+            let value = type_ident(&o.value_type);
+            quote! { Option<#value> }
+        }
+        ScSpecTypeDef::Result(r) => {
+            let ok = type_ident(&r.ok_type);
+            let error = type_ident(&r.error_type);
+            quote! { Result<#ok, #error> }
+        }
+        ScSpecTypeDef::Vec(v) => {
+            let element = type_ident(&v.element_type);
+            quote! { soroban_sdk::Vec<#element> }
+        }
+        ScSpecTypeDef::Map(m) => {
+            let key = type_ident(&m.key_type);
+            let value = type_ident(&m.value_type);
+            quote! { soroban_sdk::Map<#key, #value> }
+        }
+        ScSpecTypeDef::Tuple(t) => {
+            let types = t.value_types.iter().map(type_ident);
+            quote! { (#(#types,)*) }
+        }
+        ScSpecTypeDef::BytesN(b) => {
+            let n = Literal::u32_unsuffixed(b.n);
+            quote! { soroban_sdk::BytesN<#n> }
+        }
+        ScSpecTypeDef::Udt(u) => {
+            let ident = syn::parse_str::<Ident>(&u.name.to_utf8_string_lossy())
+                .expect("contractimport: invalid type name in contract spec");
+            quote! { #ident }
+        }
+        ScSpecTypeDef::Void => quote! { () },
+        ScSpecTypeDef::Timepoint => quote! { soroban_sdk::Timepoint },
+        ScSpecTypeDef::Duration => quote! { soroban_sdk::Duration },
+        ScSpecTypeDef::U256 => quote! { soroban_sdk::U256 },
+        ScSpecTypeDef::I256 => quote! { soroban_sdk::I256 },
+    }
 }
 
 #[derive(Debug, FromMeta)]
@@ -563,6 +612,20 @@ pub fn contractimport_impl(attr: TokenStream) -> TokenStream {
             return Error::new(
                 Span::call_site(),
                 format!("Failed to parse WASM spec: {e:?}"),
+            )
+            .into_compile_error()
+            .into()
+        }
+    };
+
+    // Reduce type names the same way generate_from_wasm does below, so the
+    // names used here match the types it generates.
+    let specs: Vec<ScSpecEntry> = match reduce(&specs) {
+        Ok(reduced) => reduced.into_entries().collect(),
+        Err(e) => {
+            return Error::new(
+                Span::call_site(),
+                format!("Failed to reduce names in WASM spec: {e}"),
             )
             .into_compile_error()
             .into()
