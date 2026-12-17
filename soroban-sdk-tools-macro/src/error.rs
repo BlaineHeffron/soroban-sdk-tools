@@ -946,8 +946,10 @@ fn generate_error_spec_impl(name: &Ident, infos: &[VariantInfo]) -> proc_macro2:
 /// Generate the WASM contract spec XDR for root-mode error enums.
 ///
 /// This produces a `link_section = "contractspecv0"` static containing XDR
-/// bytes for the error enum, plus the `SpecShakingMarker` impl that keeps
-/// that entry alive through `stellar contract build`'s spec shaking.
+/// bytes for the error enum, plus the impls the SDK's `#[contracterror]` would
+/// emit: `SpecName` and `SpecTypeDef`, which functions use to refer to the
+/// entry, and `SpecShakingMarker`, which keeps it when the error is only used
+/// in a panic.
 /// The XDR is built entirely at compile time via
 /// const-fn helpers that walk the private `__SPEC_FULL_TREE` (which includes
 /// sentinels).  Inner types' variant names are flattened with prefixes
@@ -964,15 +966,34 @@ fn generate_wasm_spec_root(enum_name: &Ident, enum_doc: &str) -> proc_macro2::To
     let xdr_const_ident = format_ident!("__SPEC_XDR_BYTES_{}", upper_enum);
 
     quote! {
+        // soroban-sdk 30 names types in the spec by their full path.
+        // `stellar contract build` keeps the entries functions refer to by that
+        // name, then shortens it, so the entry below must use the same name.
+        impl soroban_sdk::SpecName for #enum_name {
+            const SPEC_NAME: &'static str =
+                ::core::concat!("::", ::core::module_path!(), "::", #name_str);
+        }
+
+        impl soroban_sdk::SpecTypeDef for #enum_name {
+            const SPEC_TYPE_DEF: soroban_sdk::xdr::r#const::ScSpecTypeDef =
+                soroban_sdk::xdr::r#const::ScSpecTypeDef::Udt(
+                    soroban_sdk::xdr::r#const::ScSpecTypeUdt {
+                        name: soroban_sdk::xdr::r#const::StringM::try_from_str_or_panic(
+                            <Self as soroban_sdk::SpecName>::SPEC_NAME,
+                        ),
+                    },
+                );
+        }
+
         const #len_ident: usize = soroban_sdk_tools::error::xdr_error_enum_size(
-            #name_str,
+            <#enum_name as soroban_sdk::SpecName>::SPEC_NAME,
             #enum_doc,
             #full_tree_ident,
         );
 
         const #xdr_const_ident: [u8; #len_ident] =
             soroban_sdk_tools::error::build_error_enum_xdr::<{ #len_ident }>(
-                #name_str,
+                <#enum_name as soroban_sdk::SpecName>::SPEC_NAME,
                 #enum_doc,
                 #full_tree_ident,
             );
@@ -980,9 +1001,9 @@ fn generate_wasm_spec_root(enum_name: &Ident, enum_doc: &str) -> proc_macro2::To
         #[cfg_attr(target_family = "wasm", link_section = "contractspecv0")]
         pub static #spec_ident: [u8; #len_ident] = #xdr_const_ident;
 
-        // Spec shaking marker (soroban-sdk 28+). `stellar contract build`
-        // strips every `contractspecv0` entry without a matching marker in
-        // the data section, so the marker must hash exactly the bytes above.
+        // `stellar contract build` strips an error enum that no function refers
+        // to unless it finds a marker in the data section that hashes exactly
+        // the bytes above.
         // Same shape as the impl emitted by the SDK's own `#[contracterror]`.
         impl soroban_sdk::SpecShakingMarker for #enum_name {
             #[doc(hidden)]
