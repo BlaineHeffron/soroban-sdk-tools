@@ -1766,7 +1766,7 @@ dependencies = [
 
 [[package]]
 name = "soroban-sdk-tools"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "ed25519-dalek",
  "k256",
@@ -1781,7 +1781,7 @@ dependencies = [
 
 [[package]]
 name = "soroban-sdk-tools-macro"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "darling 0.23.0",
  "heck",

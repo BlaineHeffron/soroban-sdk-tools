@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6](https://github.com/BlaineHeffron/soroban-sdk-tools/compare/soroban-sdk-tools-macro-v0.1.5...soroban-sdk-tools-macro-v0.1.6) - 2026-12-17
+
+### Other
+
+- move soroban-sdk to 30.0.0 ([#46](https://github.com/BlaineHeffron/soroban-sdk-tools/pull/46))
+
 ## [0.1.4](https://github.com/BlaineHeffron/soroban-sdk-tools/compare/soroban-sdk-tools-macro-v0.1.3...soroban-sdk-tools-macro-v0.1.4) - 2026-09-28
 
 ### Other
